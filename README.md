@@ -21,11 +21,13 @@ an empty project to a working purchase in a few minutes.
   user IDs.
 - **SwiftUI paywall** (`MonetKitPaywallUI`): a remote-configured paywall in one
   view modifier.
+- **Rewarded ads** (`MonetKitAds`): Google rewarded ads whose rewards the
+  MonetKit backend verifies and grants, from campaigns set up in the Portal.
 - **Subscriber attributes** and **virtual currencies**.
 - **Typed errors** carrying the backend's code and `request_id`, and **logging**
   you can route into your own pipeline.
-- Swift 6 with strict concurrency, async/await throughout, zero third-party
-  dependencies.
+- Swift 6 with strict concurrency, async/await throughout. The core has zero
+  third-party dependencies.
 
 ## Requirements
 
@@ -38,19 +40,24 @@ an empty project to a working purchase in a few minutes.
 ## Installation
 
 MonetKit is a binary Swift package — no registry login, no credentials. It offers
-two products:
+two products, and depends on nothing:
 
 | Product | Import | Use |
 | --- | --- | --- |
 | `MonetKit` | `import MonetKit` | **Required.** Configuration, offerings, purchases, customer info. |
 | `MonetKitPaywallUI` | `import MonetKitPaywallUI` | Optional. The SwiftUI paywall. |
 
+Rewarded ads come from a second package,
+[`supremetech/monetkit-ios-ads-public`](https://github.com/supremetech/monetkit-ios-ads-public), so an app without ads never
+resolves Google Mobile Ads. See [Rewarded ads](#rewarded-ads-package) below.
+
 ### Xcode
 
 1. **File → Add Package Dependencies…**
 2. Paste `https://github.com/supremetech/monetkit-ios-sdk-public.git`.
 3. Choose **Up to Next Major Version** and click **Add Package**.
-4. Add `MonetKit` to your app target, and `MonetKitPaywallUI` if you use the paywall.
+4. Add `MonetKit` to your app target, and `MonetKitPaywallUI` if you use the
+   paywall.
 
 ### Package.swift
 
@@ -64,6 +71,29 @@ targets: [
         dependencies: [
             .product(name: "MonetKit", package: "monetkit-ios-sdk-public"),
             .product(name: "MonetKitPaywallUI", package: "monetkit-ios-sdk-public")
+        ]
+    )
+]
+```
+
+### Rewarded ads package
+
+If your app shows rewarded ads, also add
+`https://github.com/supremetech/monetkit-ios-ads-public.git` and its `MonetKitAds` product. Use the
+**same version** for both packages: each `MonetKitAds` release is built against
+the MonetKit release of the same number and pins it `exact:`.
+
+```swift
+dependencies: [
+    .package(url: "https://github.com/supremetech/monetkit-ios-sdk-public.git", exact: "<version>"),
+    .package(url: "https://github.com/supremetech/monetkit-ios-ads-public.git", exact: "<version>")
+],
+targets: [
+    .target(
+        name: "YourApp",
+        dependencies: [
+            .product(name: "MonetKit", package: "monetkit-ios-sdk-public"),
+            .product(name: "MonetKitAds", package: "monetkit-ios-ads-public")
         ]
     )
 ]
@@ -157,6 +187,66 @@ struct ContentView: View {
 and dismiss callbacks are all available as view modifiers — see
 [Paywalls](https://docs.monetkit.com/docs/sdk/ios/paywalls/).
 
+### Show a rewarded ad
+
+```swift
+import GoogleMobileAds
+import MonetKit
+import MonetKitAds
+
+// Load ahead of time if you like. Ad Manager: pass AdManagerRequest()
+// and network: .googleAdManager below.
+let ad = try await RewardedAd.loadAndTrack(withAdUnitID: "ca-app-pub-…/…", request: Request())
+
+// When the user taps "Watch". If this throws, do not show the ad.
+let rewardAd = try await ad.openRewardSession(
+    network: .adMob,
+    item: AdRewardItem(key: "ep_5", type: "episode")
+)
+
+let outcome = try await rewardAd.present(
+    from: viewController,
+    onRewardVerificationStarted: { /* show "confirming…" */ }
+)
+
+switch outcome {
+case .rewardEarned(.granted(_, let unlockToken, _)):
+    // Rewarded. Your backend verifies the token before it unlocks the item.
+    try await yourBackend.unlock(with: unlockToken)
+case .rewardEarned(.stillPending):
+    // No verdict within 60 s. The cached CustomerInfo is dropped, so a late
+    // reward shows up the next time you read it.
+    break
+case .rewardEarned:
+    // Verified without a reward, rejected, or failed on the backend.
+    break
+case .closedBeforeReward:
+    // Closed early. Nothing granted.
+    break
+case .presentFailed:
+    // Load another ad and open a new session.
+    break
+@unknown default:
+    break
+}
+```
+
+Open the session when the user taps, not when the ad loads. Every call to
+`openRewardSession` opens a new session, so keep the button disabled until it
+returns. Unlock only on `.granted`: the stage callbacks (`onAdPresented`,
+`onRewardVerificationStarted`, `onAdDismissed`) never mean a reward was granted. See
+[Rewarded ads](https://docs.monetkit.com/docs/sdk/ios/rewarded-ads/).
+
+Reward sessions run in the environment of your API key, not the store's:
+`Purchases.shared.isSandbox` plays no part. The keys the Portal issues today are
+production keys, so a debug or TestFlight build needs its campaigns enabled in
+**Production** mode too; a campaign left in Sandbox never matches, and opening the
+session fails with `.adRewardNoActiveCampaign`. If a dev build and the store build
+share one project, give each its own App in the Portal, and so its own API key, to
+send their webhooks to different URLs. An unlock token names the project, not the
+app, so if a dev build must not be able to unlock items in production, put the
+production app in its own project.
+
 ## Error handling
 
 Every async API throws `MonetKitError`. A backend refusal carries the HTTP status,
@@ -194,7 +284,9 @@ Every line is tagged `[MonetKit][Area][LEVEL]`, so filtering the Xcode console o
 
 Each framework ships a `PrivacyInfo.xcprivacy`. MonetKit does not track users and
 contacts no tracking domains; it records purchase history for app functionality and
-uses `UserDefaults` as a cache. Subscriber attributes such as email or phone number
+uses `UserDefaults` as a cache. `MonetKitAds` declares the user ID it attaches to
+each rewarded ad, for app functionality; Google Mobile Ads ships its own manifest.
+Subscriber attributes such as email or phone number
 are sent only when your app sets them — if it does, declare them in your app's
 privacy details.
 
@@ -208,6 +300,7 @@ privacy details.
   [Making purchases](https://docs.monetkit.com/docs/sdk/ios/making-purchases/) ·
   [Restoring purchases](https://docs.monetkit.com/docs/sdk/ios/restoring-purchases/) ·
   [Paywalls](https://docs.monetkit.com/docs/sdk/ios/paywalls/) ·
+  [Rewarded ads](https://docs.monetkit.com/docs/sdk/ios/rewarded-ads/) ·
   [Error handling](https://docs.monetkit.com/docs/sdk/ios/error-handling/) ·
   [Troubleshooting](https://docs.monetkit.com/docs/sdk/ios/troubleshooting/)
 - Testing: [Sandbox testing](https://docs.monetkit.com/docs/testing/sandbox-testing/) ·
