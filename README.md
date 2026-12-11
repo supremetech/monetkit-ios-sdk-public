@@ -79,11 +79,16 @@ targets: [
 ### Rewarded ads package
 
 If your app shows rewarded ads, also add
-`https://github.com/supremetech/monetkit-ios-ads-public.git` and its `MonetKitAds` product, with
-the same version rule. You do not keep the two in step yourself: each `MonetKitAds`
-release requires the MonetKit release with the same number, so SwiftPM always
-resolves a matching pair. To try a beta, pin it with `exact:` on both packages instead: SwiftPM never picks
-a pre-release for `from:`.
+`https://github.com/supremetech/monetkit-ios-ads-public.git` and its `MonetKitAds` product.
+Rewarded ads need MonetKit 1.2.0 or later: raise the floor of the MonetKit
+package you already declared rather than declaring it again. Give both the same
+rule, **Up to Next Major Version**. You do not keep the two in step yourself:
+each `MonetKitAds` release requires the MonetKit release with the same number, so
+SwiftPM always resolves a matching pair.
+
+Until 1.2.0 ships, the only release is a beta: pin it with `exact:` on both
+packages. A range from a stable version, such as `from: "1.2.0"`, never picks a
+pre-release.
 
 ```swift
 dependencies: [
