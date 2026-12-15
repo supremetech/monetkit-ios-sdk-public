@@ -26,13 +26,13 @@ let package = Package(
     targets: [
         .binaryTarget(
             name: "MonetKit",
-            url: "https://github.com/supremetech/monetkit-ios-sdk-public/releases/download/1.2.0-beta.1/MonetKit.xcframework.zip",
-            checksum: "7c22dc34667be89b46c60392445f87f8ed1821a85ecea26802ac05c0d3dfdc40"
+            url: "https://github.com/supremetech/monetkit-ios-sdk-public/releases/download/1.2.0/MonetKit.xcframework.zip",
+            checksum: "c1f24f29b45fa2b9f477a18500beb665fca808c2679096a9bbea1ec94011929f"
         ),
         .binaryTarget(
             name: "MonetKitPaywallUI",
-            url: "https://github.com/supremetech/monetkit-ios-sdk-public/releases/download/1.2.0-beta.1/MonetKitPaywallUI.xcframework.zip",
-            checksum: "b1a461bfcc6512ab41eb99226a8582ef17d9a524011d33f73be72f189f6568bb"
+            url: "https://github.com/supremetech/monetkit-ios-sdk-public/releases/download/1.2.0/MonetKitPaywallUI.xcframework.zip",
+            checksum: "661eeb3161fac95ac66ca3af288fd16870ed54dd170db97be112bd2dccf68034"
         ),
     ]
 )
